@@ -1,0 +1,86 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { CartItem, Product } from '@/types';
+import { validateQuantity, isValidProduct } from '@/lib/validation';
+
+interface CartStore {
+  items: CartItem[];
+  addItem: (product: Product) => void;
+  removeItem: (productId: number) => void;
+  updateQuantity: (productId: number, quantity: number) => void;
+  clearCart: () => void;
+  getTotalPrice: () => number;
+  getTotalItems: () => number;
+}
+
+export const useCartStore = create<CartStore>()(
+  persist(
+    (set, get) => ({
+      items: [],
+      
+      addItem: (product) => {
+        if (!isValidProduct(product)) {
+          console.error('Invalid product data');
+          return;
+        }
+        
+        const items = get().items;
+        const existingItem = items.find((item) => item.id === product.id);
+        
+        if (existingItem) {
+          set({
+            items: items.map((item) =>
+              item.id === product.id
+                ? { ...item, quantity: validateQuantity(item.quantity + 1) }
+                : item
+            ),
+          });
+        } else {
+          set({
+            items: [...items, { ...product, quantity: 1 }],
+          });
+        }
+      },
+      
+      removeItem: (productId) => {
+        set({
+          items: get().items.filter((item) => item.id !== productId),
+        });
+      },
+      
+      updateQuantity: (productId, quantity) => {
+        const validatedQuantity = validateQuantity(quantity);
+        
+        if (validatedQuantity <= 0) {
+          get().removeItem(productId);
+          return;
+        }
+        
+        set({
+          items: get().items.map((item) =>
+            item.id === productId ? { ...item, quantity: validatedQuantity } : item
+          ),
+        });
+      },
+      
+      clearCart: () => {
+        set({ items: [] });
+      },
+      
+      getTotalPrice: () => {
+        return get().items.reduce(
+          (total, item) => total + item.price * item.quantity,
+          0
+        );
+      },
+      
+      getTotalItems: () => {
+        return get().items.reduce((total, item) => total + item.quantity, 0);
+      },
+    }),
+    {
+      name: 'cart-storage',
+    }
+  )
+);
+
